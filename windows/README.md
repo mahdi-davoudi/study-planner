@@ -1,37 +1,37 @@
-# Study Planner
+# Study Planner — Windows Desktop
 
-A desktop app for tracking how much you study each subject, built with **Python, PySide6 (Qt) and SQLite**.
-Log your daily study time, watch your progress on a GitHub-style activity heatmap, and review where your time goes with charts and statistics.
-
-Persian (RTL) subject names are fully supported.
+A local desktop study planner built with **Python, PySide6 and SQLite**. The Windows interface follows the mobile app's card-based layout and keeps all study data on the computer.
 
 ## Features
 
-- **Add Study**: log minutes per subject for any day (up to today). Saving the same subject twice on one day adds the minutes to the existing record instead of creating a duplicate.
-- **Activity heatmap**: the whole current year at a glance. Click a day to load its date and see what you studied; hover for a tooltip; scroll sideways with the mouse wheel on small windows.
-- **Quick stats**: current streak, this week and this month. The streak keeps counting if you haven't studied *yet* today.
-- **Subjects**: add, rename and delete subjects. Renaming also updates your past records, so history is never split in two.
-- **Reports**: donut chart, per-subject table and summary statistics for any date range, with presets (Today, 7 days, 30 days, This month, This year, All time).
-- **Edit Logs**: browse a day's records, change their duration or delete them.
-- **Dark theme**, consistent across all pages.
+- **Add Study**: select a date, enter hours and minutes for each subject, and save multiple subjects at once.
+- **Recent activity**: compact 18-week activity heatmap; click a day to inspect, edit or delete its records.
+- **Study goals**: optional daily, weekly or monthly target with current-week progress.
+- **Timer**: choose a subject, start/pause/resume, then save or discard the session.
+- **Subjects**: add, rename and delete subjects. Past records remain available in reports after a subject is deleted.
+- **Reports**: date presets, subject distribution, totals, averages, most/least studied subjects and weekly goal achievement.
+- **PDF reports**: save a localized Persian or English PDF containing the selected-period subject distribution, a 12-month chart, subject-by-month table and study trend. The PDF is generated locally using Qt; no Premium account or server is required.
+- **Edit Logs**: browse a date's saved records and edit or delete them.
+- **Dark and light themes**, Persian RTL and English LTR.
+
+The app does not use a profile, phone number, Premium subscription, support service, authentication or remote server.
 
 ## Requirements
 
-- Python 3.10 or newer (developed on 3.12 and 3.14)
-- [PySide6](https://pypi.org/project/PySide6/) (the only dependency)
+- Python 3.10 or newer
+- PySide6 6.6 or newer
 
-## Installation
+## Install
 
 ```bash
-# 1. Clone or download the project, then enter its folder
-cd study_planner
-
-# 2. Create and activate a virtual environment
 python -m venv venv
-venv\Scripts\activate          # Windows
-source venv/bin/activate       # Linux / macOS
 
-# 3. Install the dependency
+# Windows
+venv\Scripts\activate
+
+# Linux / macOS
+source venv/bin/activate
+
 pip install -r requirements.txt
 ```
 
@@ -41,85 +41,23 @@ pip install -r requirements.txt
 python main.py
 ```
 
-The database file `study_planner.db` is created automatically on the first run.
+The SQLite database `study_planner.db` is created automatically next to the source files (or next to the executable when packaged). Existing subject and study-log tables are preserved; the app adds a small local settings table for study goals.
 
-## Usage tips
+## Navigation
 
-| Action | How |
-|---|---|
-| Save the log | Click **Save Study Log** or press `Ctrl+Enter` |
-| See what you studied on a day | Click that day on the heatmap |
-| Scroll the heatmap sideways | Mouse wheel over the heatmap, or drag its scrollbar |
-| Rename a subject | Double-click it on the **Subjects** page |
-| Edit a saved record | Double-click it on the **Edit Logs** page |
-
-Heatmap colours: no study, up to 30 min, up to 90 min, up to 3 h, more than 3 h.
-
-## Tests
-
-```bash
-pip install pytest
-pytest
-```
-
-The tests cover the database layer (streaks, renaming, merging records, percentages) and use an in-memory SQLite database, so they never touch your real data.
+The four main sections are available from the bottom navigation bar: Add Study, Timer, Reports and Subjects. Use the menu button in the header to open **Edit Logs**. Language and theme controls remain in the header.
 
 ## Build a Windows executable
+
+Install PyInstaller and build from the project directory:
 
 ```bash
 pip install pyinstaller
 pyinstaller --clean StudyPlanner.spec
 ```
 
-The result is `dist/StudyPlanner.exe` (a single file, no console window). The database is stored **next to the executable**, so keep `study_planner.db` in the same folder as the `.exe` if you move it.
+If you use a custom PyInstaller spec, include the `gui`, `utils` and `study_goals.py` modules. The database is stored next to the executable, so copy `study_planner.db` with the executable when moving the app to another computer.
 
-## Data and backup
+## Backup
 
-All data lives in one SQLite file, `study_planner.db`:
-
-- When running from source, it is in the project folder.
-- When running the built `.exe`, it is next to the executable.
-
-To back up your data, copy that file while the app is closed. To move to another computer, copy it next to the app there.
-
-> If your project folder is synced by OneDrive, Dropbox or Google Drive, close the app before syncing, or keep the database outside the synced folder. Cloud sync can conflict with a database file that is being written.
-
-## Project structure
-
-```
-study_planner/
-├── main.py                  # entry point
-├── config.py                # paths and constants (DB location, input limits)
-├── database.py              # SQLite layer: subjects, logs, reports, streak
-├── requirements.txt
-├── StudyPlanner.spec        # PyInstaller build configuration
-├── assets/
-│   └── icons/icon.ico
-├── utils/
-│   └── helpers.py           # time formatting helpers
-├── gui/
-│   ├── main_window.py       # sidebar navigation + pages
-│   ├── theme.py             # dark palette and stylesheet
-│   ├── widgets.py           # shared widgets (cards, stat cards, ...)
-│   ├── heatmap.py           # yearly activity heatmap
-│   ├── donut.py             # donut chart
-│   ├── add_log_page.py      # "Add Study" page
-│   ├── subjects_page.py     # "Subjects" page
-│   ├── report_page.py       # "Reports" page
-│   └── edit_logs_page.py    # "Edit Logs" page
-└── tests/
-    └── test_database.py
-```
-
-`database.py` and `utils/` have no GUI dependencies, so the logic can be tested and reused independently of the interface.
-
-## Troubleshooting
-
-- **`ModuleNotFoundError: PySide6`**: the virtual environment is not active, or `pip install -r requirements.txt` was not run.
-- **No PySide6 wheel for your Python version**: create the virtual environment with Python 3.12 or 3.13.
-- **The `.exe` closes immediately**: in `StudyPlanner.spec` set `console=True`, rebuild, and run the exe from a terminal to see the error.
-- **Access denied while building**: close the running `StudyPlanner.exe` (and let cloud sync finish) before running PyInstaller.
-
-## License
-
-Add your license here.
+Close the app and copy `study_planner.db` to a safe location. To restore, place the backup next to `main.py` (or next to the executable) while the app is closed.

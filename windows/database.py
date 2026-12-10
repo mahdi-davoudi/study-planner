@@ -99,6 +99,10 @@ class DatabaseManager:
                 """
             )
             cur.execute("CREATE INDEX IF NOT EXISTS idx_logs_date ON logs(date)")
+            cur.execute(
+                "CREATE TABLE IF NOT EXISTS settings ("
+                "key TEXT PRIMARY KEY, value TEXT NOT NULL)"
+            )
 
     # ------------------------------------------------------------------
     # Subjects
@@ -324,6 +328,35 @@ class DatabaseManager:
     def get_month_total(self) -> int:
         today = date.today()
         return self.get_total_minutes(today.replace(day=1).isoformat(), today.isoformat())
+
+    def get_monthly_subject_totals(self, year: int) -> list[Row]:
+        return self._fetch_all(
+            """SELECT subject_name, CAST(substr(date, 6, 2) AS INTEGER) AS month,
+                      SUM(duration_minutes) AS total_minutes
+               FROM logs WHERE date BETWEEN ? AND ?
+               GROUP BY subject_name, month
+               ORDER BY subject_name ASC, month ASC""",
+            (f"{int(year):04d}-01-01", f"{int(year):04d}-12-31"),
+        )
+
+    # ------------------------------------------------------------------
+    # Local application settings (e.g. optional study goal)
+    # ------------------------------------------------------------------
+    def get_setting(self, key: str, default: str = "") -> str:
+        row = self._fetch_one("SELECT value FROM settings WHERE key = ?", (key,))
+        return str(row["value"]) if row else default
+
+    def set_setting(self, key: str, value: object) -> None:
+        with self._cursor() as cur:
+            cur.execute(
+                "INSERT INTO settings(key, value) VALUES(?, ?) "
+                "ON CONFLICT(key) DO UPDATE SET value=excluded.value",
+                (str(key), str(value)),
+            )
+
+    def delete_setting(self, key: str) -> None:
+        with self._cursor() as cur:
+            cur.execute("DELETE FROM settings WHERE key = ?", (key,))
 
     # ------------------------------------------------------------------
     # Internal helpers

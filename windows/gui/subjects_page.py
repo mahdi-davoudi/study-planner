@@ -1,21 +1,22 @@
 from __future__ import annotations
+
 from typing import TYPE_CHECKING
+
 from PySide6.QtCore import Qt, Signal
 from PySide6.QtWidgets import (
-    QAbstractItemView,
+    QFrame,
     QHBoxLayout,
-    QHeaderView,
     QInputDialog,
+    QLabel,
     QLineEdit,
     QMessageBox,
     QPushButton,
-    QTableWidget,
-    QTableWidgetItem,
+    QScrollArea,
     QVBoxLayout,
     QWidget,
 )
 
-from gui.widgets import Card, page_title
+from gui.widgets import Card, muted_label, page_title
 from i18n import tr
 
 if TYPE_CHECKING:
@@ -33,9 +34,19 @@ class SubjectsPage(QWidget):
         self.refresh()
 
     def _build_ui(self) -> None:
-        root = QVBoxLayout(self)
-        root.setContentsMargins(28, 24, 28, 24)
-        root.setSpacing(16)
+        outer = QVBoxLayout(self)
+        outer.setContentsMargins(0, 0, 0, 0)
+        scroll = QScrollArea()
+        scroll.setWidgetResizable(True)
+        scroll.setFrameShape(QFrame.Shape.NoFrame)
+        scroll.setHorizontalScrollBarPolicy(Qt.ScrollBarPolicy.ScrollBarAlwaysOff)
+        outer.addWidget(scroll)
+
+        content = QWidget()
+        root = QVBoxLayout(content)
+        root.setContentsMargins(20, 18, 20, 20)
+        root.setSpacing(12)
+        scroll.setWidget(content)
         root.addWidget(page_title(tr("sub.title")))
 
         add_card = Card(tr("sub.add_card"))
@@ -51,66 +62,65 @@ class SubjectsPage(QWidget):
         add_card.add_layout(add_row)
         root.addWidget(add_card)
 
-        list_card = Card(tr("sub.list_card"))
-        self.table = QTableWidget(0, 2)
-        self.table.setHorizontalHeaderLabels([tr("sub.col_name"), tr("sub.col_added")])
-        self.table.setEditTriggers(QAbstractItemView.EditTrigger.NoEditTriggers)
-        self.table.setSelectionBehavior(QAbstractItemView.SelectionBehavior.SelectRows)
-        self.table.setSelectionMode(QAbstractItemView.SelectionMode.SingleSelection)
-        self.table.setAlternatingRowColors(True)
-        self.table.setShowGrid(False)
-        self.table.verticalHeader().setVisible(False)
-        header = self.table.horizontalHeader()
-        header.setSectionResizeMode(0, QHeaderView.ResizeMode.Stretch)
-        header.setSectionResizeMode(1, QHeaderView.ResizeMode.ResizeToContents)
-        self.table.itemDoubleClicked.connect(lambda _item: self.rename_selected())
-        self.table.itemSelectionChanged.connect(self._update_buttons)
-        list_card.add(self.table, 1)
+        self.list_card = Card(tr("sub.list_card"))
+        self.rows_container = QWidget()
+        self.rows_layout = QVBoxLayout(self.rows_container)
+        self.rows_layout.setContentsMargins(0, 0, 0, 0)
+        self.rows_layout.setSpacing(8)
+        self.list_card.add(self.rows_container)
+        root.addWidget(self.list_card)
+        root.addStretch(1)
 
-        actions = QHBoxLayout()
-        actions.addStretch(1)
-        self.rename_btn = QPushButton(tr("sub.rename"))
-        self.rename_btn.clicked.connect(self.rename_selected)
-        self.delete_btn = QPushButton(tr("sub.delete"))
-        self.delete_btn.setObjectName("danger")
-        self.delete_btn.clicked.connect(self.delete_selected)
-        actions.addWidget(self.rename_btn)
-        actions.addWidget(self.delete_btn)
-        list_card.add_layout(actions)
-        root.addWidget(list_card, 1)
-        self._update_buttons()
-
-    # ------------------------------------------------------------------
     def refresh(self) -> None:
         self._subjects = self.db.get_subjects()
-        self.table.setRowCount(len(self._subjects))
-        for row, subject in enumerate(self._subjects):
-            name_item = QTableWidgetItem(subject["name"])
-            name_item.setData(Qt.ItemDataRole.UserRole, subject["_id"])
-            added = QTableWidgetItem(str(subject.get("created_at", ""))[:10])
-            added.setForeground(Qt.GlobalColor.gray)
-            self.table.setItem(row, 0, name_item)
-            self.table.setItem(row, 1, added)
-        self._update_buttons()
+        while self.rows_layout.count():
+            item = self.rows_layout.takeAt(0)
+            widget = item.widget()
+            if widget is not None:
+                widget.deleteLater()
 
-    def _update_buttons(self) -> None:
-        has_selection = self._selected_subject() is not None
-        self.rename_btn.setEnabled(has_selection)
-        self.delete_btn.setEnabled(has_selection)
+        if not self._subjects:
+            self.rows_layout.addWidget(muted_label(tr("add.no_subjects")))
+            return
 
-    def _selected_subject(self) -> dict | None:
-        row = self.table.currentRow()
-        if 0 <= row < len(self._subjects) and self.table.selectedItems():
-            return self._subjects[row]
-        return None
+        for subject in self._subjects:
+            row = QWidget()
+            layout = QHBoxLayout(row)
+            layout.setContentsMargins(0, 2, 0, 2)
+            name_area = QVBoxLayout()
+            name = QLabel(subject["name"])
+            name.setWordWrap(True)
+            name.setStyleSheet("font-weight: 600;")
+            added = muted_label(str(subject.get("created_at", ""))[:10], False)
+            name_area.addWidget(name)
+            name_area.addWidget(added)
 
-    # ------------------------------------------------------------------
+            rename_btn = QPushButton("✎")
+            rename_btn.setObjectName("chip")
+            rename_btn.setToolTip(tr("sub.rename"))
+            rename_btn.setFixedWidth(38)
+            rename_btn.clicked.connect(
+                lambda _checked=False, item=subject: self.rename_subject(item)
+            )
+            delete_btn = QPushButton("×")
+            delete_btn.setObjectName("danger")
+            delete_btn.setToolTip(tr("sub.delete"))
+            delete_btn.setFixedWidth(38)
+            delete_btn.clicked.connect(
+                lambda _checked=False, item=subject: self.delete_subject(item)
+            )
+
+            layout.addLayout(name_area, 1)
+            layout.addWidget(rename_btn)
+            layout.addWidget(delete_btn)
+            self.rows_layout.addWidget(row)
+
     def add_subject(self) -> None:
         name = self.name_edit.text().strip()
         if not name:
             QMessageBox.warning(self, tr("common.error"), tr("sub.enter_name"))
             return
-        if name in {s["name"] for s in self.db.get_subjects()}:
+        if name in {subject["name"] for subject in self.db.get_subjects()}:
             QMessageBox.information(self, tr("common.notice"), tr("sub.exists"))
             return
         self.db.add_subject(name)
@@ -118,10 +128,7 @@ class SubjectsPage(QWidget):
         self.refresh()
         self.subjectsChanged.emit()
 
-    def rename_selected(self) -> None:
-        subject = self._selected_subject()
-        if subject is None:
-            return
+    def rename_subject(self, subject: dict) -> None:
         new_name, ok = QInputDialog.getText(
             self,
             tr("sub.rename_title"),
@@ -138,10 +145,7 @@ class SubjectsPage(QWidget):
         self.refresh()
         self.subjectsChanged.emit()
 
-    def delete_selected(self) -> None:
-        subject = self._selected_subject()
-        if subject is None:
-            return
+    def delete_subject(self, subject: dict) -> None:
         answer = QMessageBox.question(
             self,
             tr("common.confirm_delete"),

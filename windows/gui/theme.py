@@ -165,6 +165,27 @@ QToolButton#langBtn:hover, QToolButton#themeBtn:hover {{
     background: {NAV_HOVER}; color: {TEXT};
 }}
 
+/* ---- Mobile-style application shell ---- */
+QWidget#appHeader {{
+    background: {CARD}; border-bottom: 1px solid {BORDER};
+}}
+QWidget#bottomNav {{
+    background: {CARD}; border-top: 1px solid {BORDER};
+}}
+QToolButton#headerIconBtn {{
+    background: transparent; border: 1px solid transparent; border-radius: 9px;
+    padding: 7px; color: {TEXT};
+}}
+QToolButton#headerIconBtn:hover {{ background: {NAV_HOVER}; border-color: {BORDER}; }}
+QToolButton#bottomNavBtn {{
+    background: transparent; border: 1px solid transparent; border-radius: 10px;
+    padding: 5px 12px; color: {MUTED}; font-weight: 600; min-width: 90px;
+}}
+QToolButton#bottomNavBtn:hover {{ background: {NAV_HOVER}; color: {TEXT}; }}
+QToolButton#bottomNavBtn:checked {{
+    background: {SELECT_NAV}; border-color: {BORDER}; color: {ACCENT};
+}}
+
 /* ---- Typography ---- */
 QLabel {{ background: transparent; }}
 QLabel#pageTitle {{ font-size: 20pt; font-weight: 700; }}
@@ -200,7 +221,10 @@ QPushButton#warning {{ background: {WARN_BG}; border-color: {WARN_BORDER}; color
 QPushButton#warning:hover {{ background: {WARN_HOVER}; }}
 QPushButton#danger {{ background: {DANGER_BG}; border-color: {DANGER_BORDER}; color: white; }}
 QPushButton#danger:hover {{ background: {DANGER_HOVER}; }}
-QPushButton#chip {{ padding: 5px 12px; border-radius: 14px; }}
+QPushButton#chip {{ padding: 6px 12px; border-radius: 14px; }}
+QPushButton#chip:checked {{
+    background: {ACCENT}; border-color: {ACCENT}; color: white; font-weight: 600;
+}}
 
 /* ---- Inputs (spin boxes / date edits keep the native Fusion look) ---- */
 QLineEdit {{
@@ -208,6 +232,18 @@ QLineEdit {{
     padding: 7px 10px; selection-background-color: {ACCENT};
 }}
 QLineEdit:focus {{ border-color: {ACCENT}; }}
+QComboBox, QDateEdit, QSpinBox, QDoubleSpinBox {{
+    background: {INPUT_BG}; border: 1px solid {BORDER}; border-radius: 8px;
+    padding: 6px 9px; color: {TEXT}; min-height: 22px;
+}}
+QComboBox:focus, QDateEdit:focus, QSpinBox:focus, QDoubleSpinBox:focus {{
+    border-color: {ACCENT};
+}}
+QProgressBar {{
+    background: {CARD_ALT}; border: none; border-radius: 4px; min-height: 8px;
+}}
+QProgressBar::chunk {{ background: {ACCENT}; border-radius: 4px; }}
+QFrame#stackedBar {{ background: {CARD_ALT}; border: none; border-radius: 8px; }}
 
 /* ---- Tables ---- */
 QTableWidget {{

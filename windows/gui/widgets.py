@@ -18,6 +18,7 @@ from gui import theme
 def page_title(text: str) -> QLabel:
     label = QLabel(text)
     label.setObjectName("pageTitle")
+    label.setAlignment(Qt.AlignmentFlag.AlignLeading | Qt.AlignmentFlag.AlignVCenter)
     return label
 
 
@@ -26,6 +27,7 @@ def muted_label(text: str = "", wrap: bool = True) -> QLabel:
     label.setObjectName("muted")
     label.setWordWrap(wrap)
     label.setTextFormat(Qt.TextFormat.PlainText)
+    label.setAlignment(Qt.AlignmentFlag.AlignLeading | Qt.AlignmentFlag.AlignVCenter)
     return label
 
 
@@ -110,6 +112,7 @@ class Card(QFrame):
         self._layout.setSpacing(10)
         self._title = QLabel(title)
         self._title.setObjectName("cardTitle")
+        self._title.setAlignment(Qt.AlignmentFlag.AlignLeading | Qt.AlignmentFlag.AlignVCenter)
         self._title.setVisible(bool(title))
         self._layout.addWidget(self._title)
 
@@ -141,11 +144,12 @@ class StatCard(QFrame):
 
         self._caption = QLabel(caption)
         self._caption.setObjectName("statCaption")
+        self._caption.setAlignment(Qt.AlignmentFlag.AlignLeading | Qt.AlignmentFlag.AlignVCenter)
         self._value = QLabel("-")
         self._value.setObjectName("statValueSmall" if small else "statValue")
         self._value.setTextFormat(Qt.TextFormat.PlainText)
         self._value.setWordWrap(small)
-        self._value.setAlignment(Qt.AlignmentFlag.AlignLeft | Qt.AlignmentFlag.AlignVCenter)
+        self._value.setAlignment(Qt.AlignmentFlag.AlignLeading | Qt.AlignmentFlag.AlignVCenter)
         self._value.setStyleSheet(f"color: {color or theme.TEXT};")
 
         layout.addWidget(self._caption)

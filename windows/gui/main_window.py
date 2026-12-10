@@ -1,17 +1,20 @@
 from __future__ import annotations
+
 from typing import TYPE_CHECKING
-from PySide6.QtCore import QSize, Qt, QTimer
+
+from PySide6.QtCore import QPoint, QSize, Qt, QTimer
 from PySide6.QtGui import QIcon
 from PySide6.QtWidgets import (
     QHBoxLayout,
     QLabel,
-    QListWidget,
     QMainWindow,
+    QMenu,
+    QMessageBox,
     QStackedWidget,
+    QStyle,
     QToolButton,
     QVBoxLayout,
     QWidget,
-    QMessageBox,
 )
 
 from config import ICON_PATH
@@ -20,137 +23,146 @@ from gui.add_log_page import AddLogPage
 from gui.edit_logs_page import EditLogsPage
 from gui.report_page import ReportPage
 from gui.subjects_page import SubjectsPage
-from gui.widgets import globe_icon, theme_icon
 from gui.timer_page import IDLE, StudyTimer, TimerPage
+from gui.widgets import globe_icon, theme_icon
 from i18n import LANGUAGES, manager, tr
 
 if TYPE_CHECKING:
     from database import DatabaseManager
 
-SIDEBAR_WIDTH = 220
-
 
 class MainWindow(QMainWindow):
+    """Desktop shell following the mobile app's header + bottom navigation."""
+
     def __init__(self, db: DatabaseManager) -> None:
         super().__init__()
         self.db = db
-        self.resize(1180, 720)
-        self.setMinimumSize(980, 640)
+        self.resize(1180, 760)
+        self.setMinimumSize(820, 620)
         if ICON_PATH.exists():
             self.setWindowIcon(QIcon(str(ICON_PATH)))
         self.study_timer = StudyTimer()
+        self._current_key = "add"
         self._build_content()
-        # Language and theme changes both rebuild the UI (texts / colours are read at build time).
         manager.languageChanged.connect(self._on_appearance_changed)
         theme.manager.themeChanged.connect(self._on_appearance_changed)
 
-    # (Re)building everything that contains translated text
     def _build_content(self) -> None:
         self.setWindowTitle(tr("app.name"))
         self.add_page = AddLogPage(self.db)
         self.timer_page = TimerPage(self.db, self.study_timer)
-        self.subjects_page = SubjectsPage(self.db)
         self.report_page = ReportPage(self.db)
+        self.subjects_page = SubjectsPage(self.db)
         self.edit_page = EditLogsPage(self.db)
-        self._pages: list[tuple[str, QWidget]] = [
-            (tr("nav.add"), self.add_page),
-            (tr("nav.timer"), self.timer_page),
-            (tr("nav.subjects"), self.subjects_page),
-            (tr("nav.reports"), self.report_page),
-            (tr("nav.edit"), self.edit_page),
-        ]
+
+        self._pages: dict[str, QWidget] = {
+            "add": self.add_page,
+            "timer": self.timer_page,
+            "reports": self.report_page,
+            "subjects": self.subjects_page,
+            "edit": self.edit_page,
+        }
         self._build_ui()
         self._connect_signals()
-
-    def _on_appearance_changed(self, _value: str) -> None:
-        # Rebuild after the button's click handler has returned, because the
-        # button that was clicked belongs to the widget tree being replaced.
-        QTimer.singleShot(0, self._rebuild)
-
-    def _rebuild(self) -> None:
-        row = max(self.nav.currentRow(), 0)
-        self._build_content()  # setCentralWidget() schedules the old tree for deletion
-        self.nav.setCurrentRow(row)
+        self._set_page(self._current_key, refresh=True)
 
     def _build_ui(self) -> None:
         central = QWidget()
         central.setObjectName("root")
-        layout = QHBoxLayout(central)
-        layout.setContentsMargins(0, 0, 0, 0)
-        layout.setSpacing(0)
+        root = QVBoxLayout(central)
+        root.setContentsMargins(0, 0, 0, 0)
+        root.setSpacing(0)
 
-        sidebar = QWidget()
-        sidebar.setObjectName("sidebar")
-        sidebar.setFixedWidth(SIDEBAR_WIDTH)
-        if manager.is_rtl:  # the sidebar sits on the right, so the divider moves too
-            sidebar.setStyleSheet(
-                "QWidget#sidebar { border-right: none; "
-                f"border-left: 1px solid {theme.BORDER}; }}"
-            )
-        side_layout = QVBoxLayout(sidebar)
-        side_layout.setContentsMargins(12, 18, 12, 12)
+        header = QWidget()
+        header.setObjectName("appHeader")
+        header_layout = QHBoxLayout(header)
+        header_layout.setContentsMargins(16, 8, 16, 8)
+        header_layout.setSpacing(10)
 
-        # Header: brand + tagline, then the language and theme buttons.
-        titles = QVBoxLayout()
-        titles.setSpacing(0)
+        self.menu_button = QToolButton()
+        self.menu_button.setObjectName("headerIconBtn")
+        self.menu_button.setIcon(self.style().standardIcon(QStyle.StandardPixmap.SP_TitleBarMenuButton))
+        self.menu_button.setIconSize(QSize(20, 20))
+        self.menu_button.setToolTip(tr("nav.edit"))
+        self.menu_button.clicked.connect(self._show_menu)
+        header_layout.addWidget(self.menu_button)
+
+        brand_box = QVBoxLayout()
+        brand_box.setSpacing(0)
         brand = QLabel(tr("app.name"))
         brand.setObjectName("brand")
-        sub = QLabel(tr("app.tagline"))
-        sub.setObjectName("brandSub")
-        titles.addWidget(brand)
-        titles.addWidget(sub)
-        side_layout.addLayout(titles)
+        tagline = QLabel(tr("app.tagline"))
+        tagline.setObjectName("brandSub")
+        brand_box.addWidget(brand)
+        brand_box.addWidget(tagline)
+        header_layout.addLayout(brand_box)
+        header_layout.addStretch(1)
 
-        tools = QHBoxLayout()
-        tools.setContentsMargins(8, 0, 8, 8)
-        tools.setSpacing(6)
-        tools.addWidget(self._make_language_button())
-        tools.addWidget(self._make_theme_button())
-        tools.addStretch(1)
-        side_layout.addLayout(tools)
+        self.language_button = QToolButton()
+        self.language_button.setObjectName("langBtn")
+        self.language_button.setIcon(globe_icon(theme.TEXT))
+        self.language_button.setIconSize(QSize(18, 18))
+        self.language_button.setText(tr("lang.short"))
+        self.language_button.setToolButtonStyle(Qt.ToolButtonStyle.ToolButtonTextBesideIcon)
+        self.language_button.setCursor(Qt.CursorShape.PointingHandCursor)
+        self.language_button.setToolTip(
+            tr("lang.switch_to", name=LANGUAGES[manager.other_language])
+        )
+        self.language_button.clicked.connect(lambda _checked=False: manager.toggle())
+        header_layout.addWidget(self.language_button)
 
-        self.nav = QListWidget()
-        self.nav.setObjectName("nav")
-        self.nav.addItems([title for title, _page in self._pages])
-        side_layout.addWidget(self.nav, 1)
+        self.theme_button = QToolButton()
+        self.theme_button.setObjectName("themeBtn")
+        self.theme_button.setIcon(theme_icon("sun" if theme.manager.is_dark else "moon", theme.TEXT))
+        self.theme_button.setIconSize(QSize(18, 18))
+        self.theme_button.setCursor(Qt.CursorShape.PointingHandCursor)
+        self.theme_button.setToolTip(
+            tr("theme.to_light" if theme.manager.is_dark else "theme.to_dark")
+        )
+        self.theme_button.clicked.connect(lambda _checked=False: theme.manager.toggle())
+        header_layout.addWidget(self.theme_button)
+        root.addWidget(header)
 
         self.stack = QStackedWidget()
-        for _title, page in self._pages:
-            self.stack.addWidget(page)
+        self.stack.setObjectName("pageStack")
+        self._stack_keys = ["add", "timer", "reports", "subjects", "edit"]
+        for key in self._stack_keys:
+            self.stack.addWidget(self._pages[key])
+        root.addWidget(self.stack, 1)
 
-        layout.addWidget(sidebar)
-        layout.addWidget(self.stack, 1)
+        bottom = QWidget()
+        bottom.setObjectName("bottomNav")
+        bottom_layout = QHBoxLayout(bottom)
+        bottom_layout.setContentsMargins(12, 6, 12, 6)
+        bottom_layout.setSpacing(6)
+        self.nav_buttons: dict[str, QToolButton] = {}
+        destinations = [
+            ("add", "nav.add", QStyle.StandardPixmap.SP_FileDialogNewFolder),
+            ("timer", "nav.timer", QStyle.StandardPixmap.SP_MediaPlay),
+            ("reports", "nav.reports", QStyle.StandardPixmap.SP_FileDialogDetailedView),
+            ("subjects", "nav.subjects", QStyle.StandardPixmap.SP_DirIcon),
+        ]
+        for key, label_key, icon_key in destinations:
+            button = QToolButton()
+            button.setObjectName("bottomNavBtn")
+            button.setCheckable(True)
+            button.setAutoRaise(True)
+            button.setToolButtonStyle(Qt.ToolButtonStyle.ToolButtonTextUnderIcon)
+            button.setText(tr(label_key))
+            button.setIcon(self.style().standardIcon(icon_key))
+            button.setIconSize(QSize(20, 20))
+            button.setCursor(Qt.CursorShape.PointingHandCursor)
+            button.clicked.connect(lambda _checked=False, selected=key: self._set_page(selected))
+            self.nav_buttons[key] = button
+            bottom_layout.addWidget(button, 1)
+        root.addWidget(bottom)
+
         self.setCentralWidget(central)
-
-        self.nav.currentRowChanged.connect(self._on_nav_changed)
-        self.nav.setCurrentRow(0)
-
-    def _make_language_button(self) -> QToolButton:
-        button = QToolButton()
-        button.setObjectName("langBtn")
-        button.setIcon(globe_icon(theme.TEXT))
-        button.setIconSize(QSize(18, 18))
-        button.setText(tr("lang.short"))
-        button.setToolButtonStyle(Qt.ToolButtonStyle.ToolButtonTextBesideIcon)
-        button.setCursor(Qt.CursorShape.PointingHandCursor)
-        button.setToolTip(tr("lang.switch_to", name=LANGUAGES[manager.other_language]))
-        button.clicked.connect(lambda _checked=False: manager.toggle())
-        return button
-
-    def _make_theme_button(self) -> QToolButton:
-        to_light = theme.manager.is_dark
-        button = QToolButton()
-        button.setObjectName("themeBtn")
-        button.setIcon(theme_icon("sun" if to_light else "moon", theme.TEXT))
-        button.setIconSize(QSize(18, 18))
-        button.setCursor(Qt.CursorShape.PointingHandCursor)
-        button.setToolTip(tr("theme.to_light" if to_light else "theme.to_dark"))
-        button.clicked.connect(lambda _checked=False: theme.manager.toggle())
-        return button
 
     def _connect_signals(self) -> None:
         self.add_page.logsChanged.connect(self.report_page.refresh)
         self.add_page.logsChanged.connect(self.edit_page.refresh)
+        self.add_page.goalChanged.connect(self.report_page.refresh)
         self.edit_page.logsChanged.connect(self.add_page.refresh)
         self.edit_page.logsChanged.connect(self.report_page.refresh)
         self.timer_page.logsChanged.connect(self.add_page.refresh)
@@ -160,15 +172,35 @@ class MainWindow(QMainWindow):
         self.subjects_page.subjectsChanged.connect(self.timer_page.refresh_subjects)
         self.subjects_page.subjectsChanged.connect(self.report_page.refresh)
         self.subjects_page.subjectsChanged.connect(self.edit_page.refresh)
-        
-    def _on_nav_changed(self, row: int) -> None:
-        if row < 0:
-            return
-        self.stack.setCurrentIndex(row)
-        # Pages may be stale (e.g. the date changed while the app stayed open).
-        page = self._pages[row][1]
-        page.refresh()  # type: ignore[attr-defined]
-        
+
+    def _show_menu(self) -> None:
+        menu = QMenu(self)
+        edit_action = menu.addAction(tr("nav.edit"))
+        edit_action.triggered.connect(lambda _checked=False: self._set_page("edit"))
+        menu.exec(self.menu_button.mapToGlobal(QPoint(0, self.menu_button.height())))
+
+    def _set_page(self, key: str, refresh: bool = True) -> None:
+        if key not in self._pages:
+            key = "add"
+        self._current_key = key
+        index = self._stack_keys.index(key)
+        self.stack.setCurrentIndex(index)
+        for nav_key, button in self.nav_buttons.items():
+            button.setChecked(nav_key == key)
+        if refresh:
+            page = self._pages[key]
+            refresh_method = getattr(page, "refresh", None)
+            if callable(refresh_method):
+                refresh_method()
+
+    def _on_appearance_changed(self, _value: str) -> None:
+        QTimer.singleShot(0, self._rebuild)
+
+    def _rebuild(self) -> None:
+        current = self._current_key
+        self._build_content()
+        self._set_page(current, refresh=True)
+
     def closeEvent(self, event) -> None:  # type: ignore[no-untyped-def]
         if self.study_timer.state != IDLE:
             answer = QMessageBox.question(
